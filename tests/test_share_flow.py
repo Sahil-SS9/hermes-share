@@ -23,7 +23,11 @@ def _share(raw: str = "", *, ctx=None, **kwargs):
 
 def _unshare(raw: str = "", *, ctx=None, session_id: str = SESSION_A):
     return commands.handle_unshare(
-        raw, rt=Runtime(ctx or ProfileServices()), session_id=session_id, session_key=session_id, platform="cli"
+        raw,
+        rt=Runtime(ctx or ProfileServices()),
+        session_id=session_id,
+        session_key=session_id,
+        platform="cli",
     )
 
 

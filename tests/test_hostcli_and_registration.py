@@ -15,8 +15,6 @@ from hermes_share import commands, hostcli, plugin, store
 from hermes_share.commands import Runtime
 
 
-
-
 def _completed(returncode=0, stdout="", stderr=""):
     return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
 
@@ -75,7 +73,11 @@ def test_export_of_nothing_is_refused(fake_home, monkeypatch):
 def test_registration_declares_two_commands_and_nothing_else():
     declared = [(type(item).__name__, item.name) for item in plugin.plugin.extensions]
     assert sorted(declared) == [("SlashCommand", "share"), ("SlashCommand", "unshare")]
-    assert plugin.plugin.declarations() == {"provides_tools": [], "provides_middleware": [], "provides_hooks": []}
+    assert plugin.plugin.declarations() == {
+        "provides_tools": [],
+        "provides_middleware": [],
+        "provides_hooks": [],
+    }
 
 
 def test_the_commands_pass_the_callers_session_on(monkeypatch):
@@ -84,7 +86,12 @@ def test_the_commands_pass_the_callers_session_on(monkeypatch):
     services = FakeServices(session=FakeSession("s", key="k", surface="cli"))
     with TestHost(plugin.plugin, services=services) as host:
         assert host.run_command("share", "help") == "ok"
-    assert (seen["raw"], seen["session_id"], seen["session_key"], seen["platform"]) == ("help", "s", "k", "cli")
+    assert (seen["raw"], seen["session_id"], seen["session_key"], seen["platform"]) == (
+        "help",
+        "s",
+        "k",
+        "cli",
+    )
     assert isinstance(seen["rt"], Runtime)
 
 
@@ -96,7 +103,11 @@ def test_the_declared_command_answers(fake_home):
 
 def test_a_redaction_failure_writes_and_uploads_nothing(fake_home, seeded_store, export_double, recording_gh):
     out = commands.handle_share(
-        "", rt=Runtime(ProfileServices(redact=False)), session_id=SESSION_A, session_key=SESSION_A, platform="cli"
+        "",
+        rt=Runtime(ProfileServices(redact=False)),
+        session_id=SESSION_A,
+        session_key=SESSION_A,
+        platform="cli",
     )
     assert "Nothing was" in out, out
     assert store.load_pending(SESSION_A, "share") is None
@@ -111,7 +122,9 @@ def test_outside_a_command_there_is_no_data_root(fake_home):
 
 def test_settings_are_read_through_the_context():
     assert (
-        Runtime(ProfileServices(settings={"allow_gateway_import": True})).setting("allow_gateway_import", False)
+        Runtime(ProfileServices(settings={"allow_gateway_import": True})).setting(
+            "allow_gateway_import", False
+        )
         is True
     )
     assert Runtime(ProfileServices()).setting("allow_gateway_import", False) is False

@@ -34,7 +34,11 @@ def _share(raw: str = "", *, platform: str = "cli", key: str = SESSION_A, settin
 
 def _unshare(raw: str = "", *, platform: str = "cli", key: str = SESSION_A, settings=None):
     return commands.handle_unshare(
-        raw, rt=Runtime(ProfileServices(settings=settings)), session_id=key, session_key=key, platform=platform
+        raw,
+        rt=Runtime(ProfileServices(settings=settings)),
+        session_id=key,
+        session_key=key,
+        platform=platform,
     )
 
 

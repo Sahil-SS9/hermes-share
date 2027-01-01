@@ -16,14 +16,22 @@ plugin = Plugin()
 )
 def share(ctx: CommandContext, raw_args: str) -> str:
     return handle_share(
-        raw_args, rt=Runtime(ctx.services), session_id=ctx.session_id, session_key=ctx.session_key,
+        raw_args,
+        rt=Runtime(ctx.services),
+        session_id=ctx.session_id,
+        session_key=ctx.session_key,
         platform=ctx.platform,
     )
 
 
-@plugin.command("unshare", "Delete a shared session gist (/unshare last for the newest)", args_hint="[gist-id|last]")
+@plugin.command(
+    "unshare", "Delete a shared session gist (/unshare last for the newest)", args_hint="[gist-id|last]"
+)
 def unshare(ctx: CommandContext, raw_args: str) -> str:
     return handle_unshare(
-        raw_args, rt=Runtime(ctx.services), session_id=ctx.session_id, session_key=ctx.session_key,
+        raw_args,
+        rt=Runtime(ctx.services),
+        session_id=ctx.session_id,
+        session_key=ctx.session_key,
         platform=ctx.platform,
     )

@@ -37,6 +37,7 @@ def pytest_configure(config):
     # Registered as a plugin: pytest asks the parent folder's hooks, not this file's, how to collect a folder.
     config.pluginmanager.register(_PlainRepoRoot(), "plain-repo-root")
 
+
 PLANTED = {
     "openai": "sk-" + "proj-" + "Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz",
     "github": "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8",
@@ -71,12 +72,21 @@ class _StoreReader:
             row = db.get_session(session_id)
         return None if row is None else SimpleNamespace(session_id=row["id"], title=row.get("title"))
 
-    def list(self, *, limit=20, offset=0, include_internal=False, include_archived=False, include_hidden=False):
+    def list(
+        self, *, limit=20, offset=0, include_internal=False, include_archived=False, include_hidden=False
+    ):
         assert 1 <= limit <= 100, "the SDK lists at most 100 sessions a call"
         with self._db() as db:
-            rows = db.list_sessions_rich(limit=limit, offset=offset, order_by_last_active=True,
-                                         include_archived=include_archived, include_hidden=include_hidden)
-        return tuple(SimpleNamespace(session_id=str(r["id"]), title=r.get("title")) for r in rows if r.get("id"))
+            rows = db.list_sessions_rich(
+                limit=limit,
+                offset=offset,
+                order_by_last_active=True,
+                include_archived=include_archived,
+                include_hidden=include_hidden,
+            )
+        return tuple(
+            SimpleNamespace(session_id=str(r["id"]), title=r.get("title")) for r in rows if r.get("id")
+        )
 
 
 class ProfileServices:

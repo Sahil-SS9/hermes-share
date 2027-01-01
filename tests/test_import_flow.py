@@ -11,7 +11,11 @@ from hermes_share.commands import Runtime
 
 def _do(raw: str, *, ctx=None, platform: str = "cli", session_id: str = SESSION_A):
     return commands.handle_share(
-        raw, rt=Runtime(ctx or ProfileServices()), session_id=session_id, session_key=session_id, platform=platform
+        raw,
+        rt=Runtime(ctx or ProfileServices()),
+        session_id=session_id,
+        session_key=session_id,
+        platform=platform,
     )
 
 
