@@ -118,8 +118,7 @@ plugins:
 ## Disclosure
 
 - **Reads:** the sessions you name, through the public `hermes sessions export` CLI. The session
-  index (ids, titles, recency) is read through `hermes_state`, which is on the published plugin API
-  list.
+  index (ids, titles, recency) is read through the SDK's read-only session listing.
 - **Writes:** the bundle and a 50-row ledger under `<hermes home>/plugin-data/hermes-share/`.
   Ledger rows hold the gist id, url, session ids/titles/counts, file names, timestamps and the
   creating conversation's session key and platform. Previews
