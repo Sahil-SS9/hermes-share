@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import SESSION_A, SESSION_B, FakeCtx
+from conftest import SESSION_A, SESSION_B, ProfileServices
 
 from hermes_share import commands, gists, store
 from hermes_share.commands import Runtime
@@ -14,7 +14,7 @@ from hermes_share.commands import Runtime
 def _share(raw: str = "", *, ctx=None, **kwargs):
     return commands.handle_share(
         raw,
-        rt=Runtime(ctx or FakeCtx()),
+        rt=Runtime(ctx or ProfileServices()),
         session_id=kwargs.pop("session_id", SESSION_A),
         session_key=kwargs.pop("session_key", SESSION_A),
         **kwargs,
@@ -23,7 +23,7 @@ def _share(raw: str = "", *, ctx=None, **kwargs):
 
 def _unshare(raw: str = "", *, ctx=None, session_id: str = SESSION_A):
     return commands.handle_unshare(
-        raw, rt=Runtime(ctx or FakeCtx()), session_id=session_id, session_key=session_id, platform="cli"
+        raw, rt=Runtime(ctx or ProfileServices()), session_id=session_id, session_key=session_id, platform="cli"
     )
 
 

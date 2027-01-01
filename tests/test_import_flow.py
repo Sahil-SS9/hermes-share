@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from conftest import SESSION_A, FakeCtx
+from conftest import SESSION_A, ProfileServices
 
 from hermes_share import commands, hostcli, importing, store
 from hermes_share.commands import Runtime
@@ -11,7 +11,7 @@ from hermes_share.commands import Runtime
 
 def _do(raw: str, *, ctx=None, platform: str = "cli", session_id: str = SESSION_A):
     return commands.handle_share(
-        raw, rt=Runtime(ctx or FakeCtx()), session_id=session_id, session_key=session_id, platform=platform
+        raw, rt=Runtime(ctx or ProfileServices()), session_id=session_id, session_key=session_id, platform=platform
     )
 
 
@@ -128,7 +128,7 @@ def test_gateway_import_needs_owner_consent(fake_home, claude_fixture):
 
 def test_gateway_import_runs_with_the_setting_on(fake_home, claude_fixture, monkeypatch):
     monkeypatch.setattr(hostcli, "import_file", lambda source, path: None)
-    ctx = FakeCtx(settings={"allow_gateway_import": True})
+    ctx = ProfileServices(settings={"allow_gateway_import": True})
     out = _do(f"import {claude_fixture}", ctx=ctx, platform="discord")
     assert "preview, nothing imported yet" in out
     assert "Imported 1 session(s)" in _do("import confirm", ctx=ctx, platform="discord")

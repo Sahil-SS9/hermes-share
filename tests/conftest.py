@@ -1,15 +1,18 @@
-"""Fixtures: a throwaway HOME/HERMES_HOME, a real session store, and a faithful plugin context.
+"""Fixtures: a throwaway HOME/HERMES_HOME, a real session store, and faithful SDK services.
 
 The planted credentials are invented here and assembled from parts, so no contiguous key-shaped
-literal sits in the source. ``redact_text`` delegates to the host's own scrubber in the strongest
-mode, which is exactly what ``ctx.redact_text`` does -- a stand-in that quietly masked less would
+literal sits in the source. ``redaction.redact`` delegates to the host's own scrubber in the strongest
+mode, which is what the SDK's redaction service does -- a stand-in that quietly masked less would
 make every redaction test prove nothing.
+
+The tests need a Hermes with the Python plugin SDK (v1.1.0 or newer) importable.
 """
 
 from __future__ import annotations
 
 import getpass
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +22,20 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+
+class _PlainRepoRoot:
+    """The repo root holds the Hermes entry point, ``__init__.py``; it is not a test package."""
+
+    def pytest_collect_directory(self, path, parent):
+        if path == ROOT:
+            return pytest.Dir.from_parent(parent, path=path)
+        return None
+
+
+def pytest_configure(config):
+    # Registered as a plugin: pytest asks the parent folder's hooks, not this file's, how to collect a folder.
+    config.pluginmanager.register(_PlainRepoRoot(), "plain-repo-root")
 
 PLANTED = {
     "openai": "sk-" + "proj-" + "Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz",
@@ -38,29 +55,59 @@ def _host_redact(text: str) -> str:
     return redact_sensitive_text(text, force=True, file_read=True, secret_file=True)
 
 
-class FakeCtx:
-    """A plugin context with only the public surface this plugin uses."""
+class _StoreReader:
+    """The SDK's read-only session listing over the temporary profile's store."""
+
+    def __init__(self, home):
+        self._home = home
+
+    def _db(self):
+        from hermes_state import SessionDB
+
+        return SessionDB(db_path=self._home() / "state.db", read_only=True)
+
+    def get(self, session_id):
+        with self._db() as db:
+            row = db.get_session(session_id)
+        return None if row is None else SimpleNamespace(session_id=row["id"], title=row.get("title"))
+
+    def list(self, *, limit=20, offset=0, include_internal=False, include_archived=False, include_hidden=False):
+        assert 1 <= limit <= 100, "the SDK lists at most 100 sessions a call"
+        with self._db() as db:
+            rows = db.list_sessions_rich(limit=limit, offset=offset, order_by_last_active=True,
+                                         include_archived=include_archived, include_hidden=include_hidden)
+        return tuple(SimpleNamespace(session_id=str(r["id"]), title=r.get("title")) for r in rows if r.get("id"))
+
+
+class ProfileServices:
+    """The SDK services this plugin uses, over the temporary HERMES_HOME."""
 
     def __init__(self, *, redact: bool = True, settings: dict | None = None) -> None:
-        self.commands: dict[str, object] = {}
-        self._settings = settings or {}
-        self._redact = _host_redact if redact else None
+        values = settings or {}
+        self.settings = SimpleNamespace(get=lambda key, default=None: values.get(key, default))
+        self.redaction = SimpleNamespace(redact=_host_redact if redact else _broken_redaction)
+        self.sessions = _StoreReader(lambda: self.profile_home)
 
-    def redact_text(self, text: str, *, force: bool = False) -> str:  # pragma: no cover - opt-in
-        assert self._redact is not None
-        return self._redact(text)
+    @property
+    def profile_home(self):
+        return Path(os.environ["HERMES_HOME"])
 
-    def __getattribute__(self, name):
-        # ``redact=False`` must look like a host that has no such method at all.
-        if name == "redact_text" and object.__getattribute__(self, "_redact") is None:
-            raise AttributeError(name)
-        return object.__getattribute__(self, name)
+    @property
+    def data_dir(self):
+        return self.profile_home / "plugin-data" / "hermes-share"
 
-    def get_config(self, key: str, default=None):
-        return self._settings.get(key, default)
 
-    def register_command(self, name, handler, description="", args_hint="", **_kw):
-        self.commands[name] = handler
+def _broken_redaction(text):
+    raise RuntimeError("redaction unavailable")
+
+
+@pytest.fixture(autouse=True)
+def profile():
+    """Calls made straight into the bridge and the store run for the serving profile (HERMES_HOME here)."""
+    from hermes_share import store
+
+    with store.serving(ProfileServices()):
+        yield
 
 
 @pytest.fixture

@@ -1,18 +1,22 @@
 """Child processes: the Hermes CLI (export, import) and ``gh``, never an import of host internals.
 
-The host modules this file touches, ``hermes_constants`` and ``hermes_state``, are on the published
-plugin API list. Every child gets an environment allowlist, never ``os.environ``: a Hermes process
-holds every provider key on the machine.
+Session selectors are resolved through the SDK's read-only session listing. Every child gets an
+environment allowlist, never ``os.environ``: a Hermes process holds every provider key on the machine.
 """
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
+
+from . import store
 
 TIMEOUT_SECONDS = 120
 _BASE_ENV = ("PATH", "LANG", "LC_ALL", "LANGUAGE", "SHELL", "TMPDIR", "SYSTEMROOT")
@@ -24,10 +28,8 @@ class HostCliError(RuntimeError):
 
 
 def hermes_home() -> Path:
-    """The active Hermes home, through the public helper (follows profile switches)."""
-    from hermes_constants import get_hermes_home
-
-    return Path(get_hermes_home())
+    """The serving profile's Hermes home (follows profile switches)."""
+    return Path(store.served().profile_home)
 
 
 def child_env(keys: tuple[str, ...] = _BASE_ENV, **extra: str) -> dict[str, str]:
@@ -107,29 +109,52 @@ def import_file(source: str, path: Path) -> None:
         raise HostCliError(last_line(out))
 
 
-def session_ids(selectors: list[str], last: int) -> list[str]:
-    """Ids for ``--last N`` or for each selector (an id, id prefix or unambiguous title fragment)."""
-    from hermes_state import SessionDB
+#: The SDK lists sessions a page at a time.
+_PAGE = 100
+#: Title fragments are looked for in this many recently active sessions.
+_TITLE_SEARCH = 500
 
-    with SessionDB(db_path=hermes_home() / "state.db", read_only=True) as db:
-        if last:
-            return [
-                str(r["id"])
-                for r in db.list_sessions_rich(limit=last, order_by_last_active=True)
-                if r.get("id")
-            ]
-        found, missing = [], []
-        rows = None
-        for selector in selectors:
-            sid = db.resolve_session_id(selector)
-            if not sid:
-                rows = rows if rows is not None else db.list_sessions_rich(limit=500)
-                hits = [r for r in rows if selector.lower() in str(r.get("title") or "").lower()]
-                sid = str(hits[0]["id"]) if len(hits) == 1 else None
-            if sid is None:
-                missing.append(selector)
-            elif sid not in found:
-                found.append(sid)
+
+def _listing(reader: Any, **filters: Any) -> Iterator[Any]:
+    """The profile's sessions, latest activity first, background sources included."""
+    offset = 0
+    while True:
+        page = reader.list(limit=_PAGE, offset=offset, include_internal=True, **filters)
+        yield from page
+        if len(page) < _PAGE:
+            return
+        offset += _PAGE
+
+
+def _resolve(reader: Any, selector: str) -> str | None:
+    """The session with this id, or the only one whose id starts with it."""
+    if reader.get(selector) is not None:
+        return selector
+    hits: list[str] = []
+    for session in _listing(reader, include_archived=True, include_hidden=True):
+        if session.session_id.startswith(selector):
+            hits.append(session.session_id)
+            if len(hits) > 1:
+                return None
+    return hits[0] if hits else None
+
+
+def session_ids(reader: Any, selectors: list[str], last: int) -> list[str]:
+    """Ids for ``--last N`` or for each selector (an id, id prefix or unambiguous title fragment)."""
+    if last:
+        return [s.session_id for s in itertools.islice(_listing(reader), last)]
+    found, missing = [], []
+    recent = None
+    for selector in selectors:
+        sid = _resolve(reader, selector)
+        if not sid:
+            recent = recent if recent is not None else list(itertools.islice(_listing(reader), _TITLE_SEARCH))
+            hits = [s for s in recent if selector.lower() in str(s.title or "").lower()]
+            sid = hits[0].session_id if len(hits) == 1 else None
+        if sid is None:
+            missing.append(selector)
+        elif sid not in found:
+            found.append(sid)
     if missing:
         raise HostCliError(
             "no single session matches "

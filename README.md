@@ -20,11 +20,8 @@ Nothing is uploaded until you type the confirm command, and redaction has no off
 
 ## Requirements
 
-- **`ctx.redact_text()` in the host.** Redaction goes through the plugin API; there is deliberately
-  no fallback that imports `agent.redact`. On a Hermes without it, `/share` refuses and names the
-  missing seam instead of uploading anything. The core PR for that seam is
-  `feat/plugin-redact-text`; it is not merged at the time of writing, so this plugin is not
-  installable from the catalog yet (see `RELEASE.md`).
+- **Hermes Agent 1.1.0 or newer.** The plugin uses the Hermes Python plugin SDK; redaction goes through
+  its strict scrubber (`services.redaction`), with no fallback that imports `agent.redact`.
 - **`gh`**, signed in (`gh auth login`). The plugin never reads or stores a token.
 - **Hermes-to-Hermes import** additionally needs `hermes sessions import --from hermes`, which is
   open upstream PR [NousResearch/hermes-agent#87988](https://github.com/NousResearch/hermes-agent/pull/87988).
@@ -147,7 +144,7 @@ network calls. This plugin does not duplicate it.
 uv venv --python 3.14
 uv pip install --python .venv/bin/python pytest "ruamel.yaml>=0.18"
 HERMES_TEST_HOST_BIN=/path/to/hermes/.venv/bin/hermes \
-PYTHONPATH=/path/to/hermes-agent-checkout .venv/bin/python -m pytest -q
+PYTHONPATH=/path/to/hermes-agent-checkout .venv/bin/python -m pytest -q   # v1.1.0 or newer
 ```
 
 69 tests against a temporary `HOME`/`HERMES_HOME` and a real `SessionDB`: bundle parsing, sentinel
