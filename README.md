@@ -38,8 +38,9 @@ Up to three kinds of file in one secret gist:
 | `hermes-sessions-<stamp>.md` | the readable transcript |
 | `hermes-sessions-<stamp>-<id>.html` | the standalone HTML page, one per session |
 
-Every file comes from the public `hermes sessions export` CLI — the HTML included, which the CLI
-renders itself (one call per session; it is the one format that refuses `-`). `--format` narrows the
+Every file is built from the public `hermes sessions export` CLI and redacted. The CLI renders the
+HTML itself (one call per session; it is the one format that refuses `-`). The plugin redacts the
+CLI's jsonl and writes it back line by line, and renders the Markdown from it. `--format` narrows the
 set: `jsonl`, `md`, `html`, `both` (jsonl+md), `all` (the default), or a comma-separated list such as
 `--format md,html`.
 
