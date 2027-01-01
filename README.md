@@ -7,7 +7,7 @@ back into another Hermes, without a full profile export.
 /share                        share this session
 /share <id|title> [...]       share the named sessions (up to 12)
 /share --last N               share the N most recent sessions
-/share --format md|jsonl|both which files the gist carries (default: both)
+/share --format <kinds>       jsonl, md, html, both or all (default: all, which includes HTML)
 /share confirm                upload the preview as a SECRET gist
 /share cancel                 delete the preview and forget it
 /share list                   gists this profile has shared
