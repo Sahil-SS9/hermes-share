@@ -7,7 +7,7 @@ back into another Hermes, without a full profile export.
 /share                        share this session
 /share <id|title> [...]       share the named sessions (up to 12)
 /share --last N               share the N most recent sessions
-/share --format md|jsonl|both which files the gist carries (default: both)
+/share --format <kinds>       jsonl, md, html, both or all (default: all, which includes HTML)
 /share confirm                upload the preview as a SECRET gist
 /share cancel                 delete the preview and forget it
 /share list                   gists this profile has shared
@@ -20,11 +20,8 @@ Nothing is uploaded until you type the confirm command, and redaction has no off
 
 ## Requirements
 
-- **`ctx.redact_text()` in the host.** Redaction goes through the plugin API; there is deliberately
-  no fallback that imports `agent.redact`. On a Hermes without it, `/share` refuses and names the
-  missing seam instead of uploading anything. The core PR for that seam is
-  `feat/plugin-redact-text`; it is not merged at the time of writing, so this plugin is not
-  installable from the catalog yet (see `RELEASE.md`).
+- **Hermes Agent 1.1.0 or newer.** The plugin uses the Hermes Python plugin SDK; redaction goes through
+  its strict scrubber (`services.redaction`), with no fallback that imports `agent.redact`.
 - **`gh`**, signed in (`gh auth login`). The plugin never reads or stores a token.
 - **Hermes-to-Hermes import** additionally needs `hermes sessions import --from hermes`, which is
   open upstream PR [NousResearch/hermes-agent#87988](https://github.com/NousResearch/hermes-agent/pull/87988).
@@ -41,8 +38,9 @@ Up to three kinds of file in one secret gist:
 | `hermes-sessions-<stamp>.md` | the readable transcript |
 | `hermes-sessions-<stamp>-<id>.html` | the standalone HTML page, one per session |
 
-Every file comes from the public `hermes sessions export` CLI — the HTML included, which the CLI
-renders itself (one call per session; it is the one format that refuses `-`). `--format` narrows the
+Every file is built from the public `hermes sessions export` CLI and redacted. The CLI renders the
+HTML itself (one call per session; it is the one format that refuses `-`). The plugin redacts the
+CLI's jsonl and writes it back line by line, and renders the Markdown from it. `--format` narrows the
 set: `jsonl`, `md`, `html`, `both` (jsonl+md), `all` (the default), or a comma-separated list such as
 `--format md,html`.
 
@@ -121,8 +119,7 @@ plugins:
 ## Disclosure
 
 - **Reads:** the sessions you name, through the public `hermes sessions export` CLI. The session
-  index (ids, titles, recency) is read through `hermes_state`, which is on the published plugin API
-  list.
+  index (ids, titles, recency) is read through the SDK's read-only session listing.
 - **Writes:** the bundle and a 50-row ledger under `<hermes home>/plugin-data/hermes-share/`.
   Ledger rows hold the gist id, url, session ids/titles/counts, file names, timestamps and the
   creating conversation's session key and platform. Previews
@@ -147,7 +144,7 @@ network calls. This plugin does not duplicate it.
 uv venv --python 3.14
 uv pip install --python .venv/bin/python pytest "ruamel.yaml>=0.18"
 HERMES_TEST_HOST_BIN=/path/to/hermes/.venv/bin/hermes \
-PYTHONPATH=/path/to/hermes-agent-checkout .venv/bin/python -m pytest -q
+PYTHONPATH=/path/to/hermes-agent-checkout .venv/bin/python -m pytest -q   # v1.1.0 or newer
 ```
 
 69 tests against a temporary `HOME`/`HERMES_HOME` and a real `SessionDB`: bundle parsing, sentinel

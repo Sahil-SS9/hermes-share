@@ -1,8 +1,8 @@
 """The ``/share`` and ``/unshare`` slash commands.
 
-Handlers take ``raw_args`` plus the session keywords the host passes (``session_id``,
-``session_key``, ``platform``). The host object reaches them through :class:`Runtime`, bound once at
-registration, so this module imports no Hermes internals.
+Handlers take ``raw_args`` plus the caller's ``session_id``, ``session_key`` and ``platform``. The
+serving profile's SDK services reach them through :class:`Runtime`, so this module imports no Hermes
+internals.
 """
 
 from __future__ import annotations
@@ -59,24 +59,19 @@ class Refused(RuntimeError):
 
 
 class Runtime:
-    """What the handlers need from the host, bound once at registration."""
+    """What the handlers need from Hermes for one command: the serving profile's SDK services."""
 
-    def __init__(self, ctx: Any) -> None:
-        self.ctx = ctx
+    def __init__(self, services: Any) -> None:
+        self.services = services
 
     def redactor(self) -> Callable[[str], str]:
-        method = getattr(self.ctx, "redact_text", None)
-        if not callable(method):
-            raise Refused(
-                "Cannot share: this Hermes has no ctx.redact_text(), the only way this plugin "
-                "scrubs a bundle. Nothing was written or uploaded.\n"
-                "  Update Hermes to a version that includes ctx.redact_text()."
-            )
-        return lambda text: method(text, force=True)
+        """Hermes's own scrubber, always in its strict form."""
+        redaction = self.services.redaction
+        return lambda text: redaction.redact(text)
 
     def setting(self, name: str, default: Any = None) -> Any:
         try:
-            return self.ctx.get_config(name, default)
+            return self.services.settings.get(name, default)
         except Exception:
             return default
 
@@ -144,7 +139,7 @@ def _share_preview(rt: Runtime, key: str, session_id: str, parsed: dict[str, Any
         )
     redact = rt.redactor()
     ids = (
-        hostcli.session_ids(parsed["selectors"], parsed["last"])
+        hostcli.session_ids(rt.services.sessions, parsed["selectors"], parsed["last"])
         if parsed["selectors"] or parsed["last"]
         else [session_id]
     )
@@ -403,7 +398,8 @@ def handle_share(
             "confirm": lambda: _share_confirm(rt, key, platform),
         }.get(sub, lambda: _share_preview(rt, key, session_id, parsed, platform))()
 
-    return _guard(run, "share")
+    with store.serving(rt.services):
+        return _guard(run, "share")
 
 
 def handle_unshare(
@@ -419,4 +415,5 @@ def handle_unshare(
     if len(tokens) > 1 or tokens[:1] in (["help"], ["-h"], ["--help"]):
         return USAGE
     key = session_key or session_id or ""
-    return _guard(lambda: _unshare(tokens[0] if tokens else "", rt, platform, key), "unshare")
+    with store.serving(rt.services):
+        return _guard(lambda: _unshare(tokens[0] if tokens else "", rt, platform, key), "unshare")

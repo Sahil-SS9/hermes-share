@@ -1,21 +1,22 @@
 """Plugin-data state: the share ledger, pending previews and retained files, all bounded.
 
 JSON writes go through a temporary file and ``os.replace``, so a crash mid-write keeps the previous
-document. The data root is re-resolved on every call so a profile switch is honoured, and when the
-host cannot resolve it we refuse by name rather than fall back to ``~/.hermes``.
+document. The data root is the serving profile's, set for each command with :func:`serving`, so a
+profile switch is honoured; outside a command we refuse by name rather than fall back to ``~/.hermes``.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import tempfile
 import time
+from collections.abc import Iterator
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
-
-from . import PLUGIN_NAME
 
 LEDGER_MAX_ROWS = 50
 PENDING_TTL_SECONDS = 15 * 60
@@ -26,12 +27,33 @@ class StateRootUnavailable(RuntimeError):
     """The host could not resolve the plugin-data root; nothing was written."""
 
 
-def data_dir(sub: str = "") -> Path:
-    """``<active hermes home>/plugin-data/hermes-share[/<sub>]``, created on demand."""
-    try:
-        from plugins.plugin_storage import plugin_data_dir
+#: The SDK services of the profile whose command is running (None outside a command).
+_SERVED: ContextVar[Any] = ContextVar("hermes_share_profile", default=None)
 
-        path = plugin_data_dir(PLUGIN_NAME) / sub
+
+@contextlib.contextmanager
+def serving(services: Any) -> Iterator[None]:
+    """Use this profile's services for the calls inside."""
+    token = _SERVED.set(services)
+    try:
+        yield
+    finally:
+        _SERVED.reset(token)
+
+
+def served() -> Any:
+    services = _SERVED.get()
+    if services is None:
+        raise StateRootUnavailable("no Hermes profile is serving this call")
+    return services
+
+
+def data_dir(sub: str = "") -> Path:
+    """``<profile>/plugin-data/hermes-share[/<sub>]``, created on demand."""
+    try:
+        path = Path(served().data_dir) / sub
+    except StateRootUnavailable:
+        raise
     except Exception as exc:
         raise StateRootUnavailable(
             f"cannot resolve the Hermes plugin-data directory ({type(exc).__name__})"

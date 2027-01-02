@@ -6,7 +6,7 @@ import getpass
 import json
 
 import pytest
-from conftest import FakeCtx
+from conftest import ProfileServices
 
 from hermes_share import bundle as bundle_mod
 from hermes_share.commands import Runtime
@@ -28,7 +28,7 @@ def _jsonl(session_id: str, text: str, title: str = "T") -> str:
 
 
 def _redactor():
-    return Runtime(FakeCtx()).redactor()
+    return Runtime(ProfileServices()).redactor()
 
 
 def test_malformed_line_is_refused_by_name():

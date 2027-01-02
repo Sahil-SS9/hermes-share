@@ -14,7 +14,7 @@ from __future__ import annotations
 import urllib.request
 
 import pytest
-from conftest import SESSION_A, SESSION_B, FakeCtx
+from conftest import SESSION_A, SESSION_B, ProfileServices
 
 from hermes_share import commands, importing, store
 from hermes_share.commands import Runtime
@@ -25,7 +25,7 @@ OWNER_ON = {"allow_gateway_selectors": True}
 def _share(raw: str = "", *, platform: str = "cli", key: str = SESSION_A, settings=None):
     return commands.handle_share(
         raw,
-        rt=Runtime(FakeCtx(settings=settings)),
+        rt=Runtime(ProfileServices(settings=settings)),
         session_id=key,
         session_key=key,
         platform=platform,
@@ -34,7 +34,11 @@ def _share(raw: str = "", *, platform: str = "cli", key: str = SESSION_A, settin
 
 def _unshare(raw: str = "", *, platform: str = "cli", key: str = SESSION_A, settings=None):
     return commands.handle_unshare(
-        raw, rt=Runtime(FakeCtx(settings=settings)), session_id=key, session_key=key, platform=platform
+        raw,
+        rt=Runtime(ProfileServices(settings=settings)),
+        session_id=key,
+        session_key=key,
+        platform=platform,
     )
 
 

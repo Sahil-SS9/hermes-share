@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import contextvars
 import os
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import SESSION_A, FakeCtx
+from conftest import SESSION_A, ProfileServices
+from hermes_sdk.testing import FakeServices, FakeSession, TestHost
 
 from hermes_share import commands, hostcli, plugin, store
 from hermes_share.commands import Runtime
@@ -69,72 +71,63 @@ def test_export_of_nothing_is_refused(fake_home, monkeypatch):
 
 
 def test_registration_declares_two_commands_and_nothing_else():
-    ctx = FakeCtx()
-    plugin.register(ctx)
-    assert set(ctx.commands) == {"share", "unshare"}
+    declared = [(type(item).__name__, item.name) for item in plugin.plugin.extensions]
+    assert sorted(declared) == [("SlashCommand", "share"), ("SlashCommand", "unshare")]
+    assert plugin.plugin.declarations() == {
+        "provides_tools": [],
+        "provides_middleware": [],
+        "provides_hooks": [],
+    }
 
 
-def test_registered_handlers_keep_the_host_calling_convention():
-    """The host calls ``handler(raw_args, **context)``; a partial must not break that."""
-    import functools
-
-    from hermes_cli.plugin_command_dispatch import invoke_plugin_command
-
-    ctx = FakeCtx()
-    plugin.register(ctx)
-    handler = ctx.commands["share"]
-    assert isinstance(handler, functools.partial)
-    assert handler.func is commands.handle_share
-
-    # Prove the real dispatcher still delivers the context keywords through the partial.
+def test_the_commands_pass_the_callers_session_on(monkeypatch):
     seen: dict[str, object] = {}
-
-    def _probe(raw_args, *, rt, **kwargs):
-        seen.update(raw_args=raw_args, bound=rt, **kwargs)
-
-    probe = functools.partial(_probe, rt=handler.keywords["rt"])
-    invoke_plugin_command(probe, "help", source=None, session_id="s", session_key="k", platform="cli")
-    assert seen["raw_args"] == "help"
-    assert seen["session_id"] == "s"
-    assert seen["session_key"] == "k"
-    assert seen["platform"] == "cli"
-    assert seen["bound"] is handler.keywords["rt"]
-
-
-def test_registered_handler_runs_through_the_real_dispatcher(fake_home, monkeypatch):
-    from hermes_cli.plugin_command_dispatch import invoke_plugin_command
-
-    ctx = FakeCtx()
-    plugin.register(ctx)
-    out = invoke_plugin_command(
-        ctx.commands["share"],
+    monkeypatch.setattr(plugin, "handle_share", lambda raw, **kwargs: seen.update(raw=raw, **kwargs) or "ok")
+    services = FakeServices(session=FakeSession("s", key="k", surface="cli"))
+    with TestHost(plugin.plugin, services=services) as host:
+        assert host.run_command("share", "help") == "ok"
+    assert (seen["raw"], seen["session_id"], seen["session_key"], seen["platform"]) == (
         "help",
-        source=None,
+        "s",
+        "k",
+        "cli",
+    )
+    assert isinstance(seen["rt"], Runtime)
+
+
+def test_the_declared_command_answers(fake_home):
+    with TestHost(plugin.plugin, services=FakeServices(session=FakeSession("s", surface="cli"))) as host:
+        assert "/share confirm" in host.run_command("share", "help")
+        assert "/share confirm" in host.run_command("unshare", "help")
+
+
+def test_a_redaction_failure_writes_and_uploads_nothing(fake_home, seeded_store, export_double, recording_gh):
+    out = commands.handle_share(
+        "",
+        rt=Runtime(ProfileServices(redact=False)),
         session_id=SESSION_A,
         session_key=SESSION_A,
         platform="cli",
     )
-    assert "/share confirm" in out
-
-
-def test_missing_redact_text_refuses_before_any_child_process(fake_home, seeded_store, monkeypatch):
-    spawned: list = []
-    monkeypatch.setattr(hostcli, "export_session_jsonl", lambda sid: spawned.append(sid) or "")
-    out = commands.handle_share(
-        "", rt=Runtime(FakeCtx(redact=False)), session_id=SESSION_A, session_key=SESSION_A, platform="cli"
-    )
-    assert "ctx.redact_text()" in out
-    assert "Nothing was written or uploaded" in out
-    assert spawned == []
+    assert "Nothing was" in out, out
     assert store.load_pending(SESSION_A, "share") is None
+    assert not any((store.data_dir("previews")).iterdir())
+    assert recording_gh.calls == []
+
+
+def test_outside_a_command_there_is_no_data_root(fake_home):
+    with pytest.raises(store.StateRootUnavailable):
+        contextvars.Context().run(store.data_dir)  # a context no command is serving
 
 
 def test_settings_are_read_through_the_context():
     assert (
-        Runtime(FakeCtx(settings={"allow_gateway_import": True})).setting("allow_gateway_import", False)
+        Runtime(ProfileServices(settings={"allow_gateway_import": True})).setting(
+            "allow_gateway_import", False
+        )
         is True
     )
-    assert Runtime(FakeCtx()).setting("allow_gateway_import", False) is False
+    assert Runtime(ProfileServices()).setting("allow_gateway_import", False) is False
 
 
 @pytest.mark.skipif(
